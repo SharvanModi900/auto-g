@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  autopR:
+    build: .
+    image: autopR:latest
+    container_name: autopR
+    volumes:
+      - ./config.toml:/app/config.toml
+      - ./assets:/app/assets
+    environment:
+      - RUST_LOG=info
+    command: ["--now"]

@@ -1,0 +1,39 @@
+[package]
+name = "autoPR"
+version = "0.1.0"
+edition = "2021"
+default-run = "autoPR"
+
+[lib]
+name = "autoPR"
+path = "src/lib.rs"
+
+[[bin]]
+name = "autoPR"
+path = "src/main.rs"
+
+[[bin]]
+name = "autoPR-gui"
+path = "src/gui_main.rs"
+
+[dependencies]
+git2 = "0.18"
+walkdir = "2.4"
+regex = "1.10"
+tera = "1.19"
+octocrab = "0.35"
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+tokio = { version = "1.32", features = ["full"] }
+cron = "0.12"
+clap = { version = "4.4", features = ["derive"] }
+log = "0.4"
+env_logger = "0.10"
+reqwest = { version = "0.11", features = ["json"] }
+egui = "0.28"
+eframe = { version = "0.28", features = ["default"] }
+tokio-stream = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+
+[dev-dependencies]
+tempfile = "3.8"

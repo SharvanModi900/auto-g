@@ -1,0 +1,10 @@
+target/
+.git/
+.gitignore
+.qodo/
+README.md
+LICENSE
+whitepaper
+Dockerfile
+docker-compose.yml
+.dockerignore
