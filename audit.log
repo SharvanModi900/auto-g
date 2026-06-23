@@ -1,0 +1,3 @@
+{"timestamp":"2025-10-31 22:15:02","event_type":"RepositoryDiscovery","user":"test_user","details":"Discovered 10 repositories","success":true}
+{"timestamp":"2025-10-31 22:15:02","event_type":"RepositoryAnalysis","user":"test_user","details":"Analyzed repository: test/repo","success":true}
+{"timestamp":"2025-10-31 22:15:02","event_type":"TestGeneration","user":"test_user","details":"Generated tests for module: src/main.rs","success":true}

@@ -1,0 +1,530 @@
+﻿//! Component for displaying repository analysis results and test generation interface
+
+use crate::gui::app::{AnalysisStep, AutoPRApp};
+use eframe::egui;
+
+pub struct RepositoryDetails;
+
+impl RepositoryDetails {
+    pub fn show(ui: &mut egui::Ui, app: &mut AutoPRApp) {
+        ui.vertical(|ui| {
+            // Group Repository Details heading and stepper together in the same container with modern styling
+            egui::containers::Frame::none()
+                .inner_margin(egui::Margin::symmetric(0.0, 8.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.heading(egui::RichText::new("Repository Details").size(18.0));
+                        ui.add_space(20.0); // Add some space between heading and stepper
+
+                        // Show analysis workflow stepper when there are completed steps or analysis in progress
+                        Self::show_analysis_stepper_inline(ui, app);
+                    });
+                });
+
+            if let Some(selected_index) = app.selected_repo {
+                if let Some(repo) = app.repositories.get(selected_index) {
+                    let repo_url = repo.html_url.clone();
+
+                    // Create a horizontal split layout
+                    let available_width = ui.available_width();
+                    let left_width = available_width * 0.5; // 50% for repository info
+                    let right_width = available_width * 0.48; // 48% for analysis tabs
+
+                    // Clone the data we need to avoid borrowing conflicts
+                    let repo_clone = repo.clone();
+
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        // === LEFT: Repository Information ===
+                        egui::Frame::none()
+                            .inner_margin(egui::Margin::symmetric(0.0, 8.0))
+                            .show(ui, |ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::Vec2::new(left_width, ui.available_height()),
+                                    egui::Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        // Display repository information
+                                        crate::gui::components::RepositoryInfo::show(
+                                            ui,
+                                            &repo_clone,
+                                        );
+
+                                        // Action buttons
+                                        crate::gui::components::ActionButtons::show(
+                                            ui, app, &repo_url,
+                                        );
+
+                                        // Show analysis status if repository is being analyzed (without logs/results)
+                                        Self::show_analysis_status_without_logs(ui, app, &repo_url);
+                                    },
+                                );
+                            });
+
+                        // Reduced visual separator
+                        ui.add_space(10.0);
+                        ui.separator();
+                        ui.add_space(10.0);
+
+                        // === RIGHT: Analysis Tabs ===
+                        egui::Frame::none()
+                            .inner_margin(egui::Margin::symmetric(0.0, 8.0))
+                            .show(ui, |ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::Vec2::new(right_width, ui.available_height()),
+                                    egui::Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        // Show analysis tabs (Analysis Log and Analysis Results)
+                                        Self::show_analysis_tabs(ui, app, &repo_url);
+                                    },
+                                );
+                            });
+                    });
+                }
+            } else {
+                ui.centered_and_justified(|ui| {
+                    ui.label("Select a repository to view details");
+                });
+            }
+        });
+    }
+
+    fn show_analysis_stepper_inline(ui: &mut egui::Ui, app: &AutoPRApp) {
+        // Show stepper when analyzing or when there are completed steps
+        let show_stepper = app.state == crate::gui::app::AppState::Analyzing
+            || !app.completed_analysis_steps.is_empty();
+
+        if show_stepper {
+            egui::Frame::none()
+                .inner_margin(egui::Margin::symmetric(0.0, 4.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let steps = [
+                            (AnalysisStep::Cloning, "Clone"),
+                            (AnalysisStep::TestAnalysis, "Test Analysis"),
+                            (AnalysisStep::DocumentationAnalysis, "Documentation"),
+                            (AnalysisStep::TestSuggestions, "Test Suggestions"),
+                            (AnalysisStep::Verification, "Verification"),
+                            (AnalysisStep::Complete, "Complete"),
+                        ];
+
+                        for (step, label) in &steps {
+                            // Check if this step is completed
+                            let is_completed = app.completed_analysis_steps.contains(step);
+                            // Check if this is the current step
+                            let is_current = app.current_analysis_step.as_ref() == Some(step);
+
+                            if is_completed {
+                                ui.label(egui::RichText::new("Γ£à").size(16.0));
+                            } else if is_current {
+                                ui.spinner();
+                            } else {
+                                ui.label(egui::RichText::new("Γùï").weak());
+                            }
+
+                            ui.label(egui::RichText::new(*label).size(14.0));
+
+                            // Add separator except for the last step
+                            if step != &AnalysisStep::Complete {
+                                ui.add_space(4.0);
+                                ui.label(egui::RichText::new("Γû╢").weak());
+                                ui.add_space(4.0);
+                            }
+                        }
+                    });
+                });
+        }
+    }
+
+    fn show_analysis_status_without_logs(ui: &mut egui::Ui, app: &AutoPRApp, repo_url: &str) {
+        if app.state == crate::gui::app::AppState::Analyzing {
+            if let Some(current_repo) = &app.current_analysis_repo {
+                if current_repo == repo_url {
+                    ui.add_space(5.0);
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(&app.status_message);
+                    });
+
+                    // Show detailed analysis progress
+                    if !app.analysis_progress_message.is_empty() {
+                        ui.add_space(5.0);
+                        ui.label(egui::RichText::new(&app.analysis_progress_message).weak());
+                    }
+                }
+            }
+        }
+    }
+
+    fn show_analysis_tabs(ui: &mut egui::Ui, app: &mut AutoPRApp, repo_url: &str) {
+        // Tabbed interface for analysis content
+        // Use app state to persist the active tab selection
+        let active_analysis_tab = if app.analysis_results.is_empty() {
+            0 // Default to Analysis Log tab if no results yet
+        } else {
+            app.active_analysis_tab // Use the stored tab selection
+        };
+
+        // Collect tab names - start with default tabs
+        let mut tab_names = vec![
+            "Analysis Log".to_string(),
+            "Analysis Results".to_string(),
+            "Code Quality".to_string(), // Add Code Quality tab
+        ];
+
+        // Add test tabs that belong to this repository
+        let mut test_tab_indices = vec![];
+        for (index, tab) in app.analysis_tabs.iter().enumerate() {
+            if tab.repo_url == *repo_url {
+                tab_names.push(tab.name.clone());
+                test_tab_indices.push(index);
+            }
+        }
+        
+        // Add PR Creation tab if there are test tabs
+        let has_test_tabs = !test_tab_indices.is_empty();
+        if has_test_tabs {
+            app.show_pr_creation_tab = true;
+            tab_names.push("Create Pull Request".to_string());
+        } else {
+            app.show_pr_creation_tab = false;
+        }
+
+        // Tab buttons
+        ui.horizontal(|ui| {
+            for (index, tab_name) in tab_names.iter().enumerate() {
+                let is_active = if index < 3 {
+                    // Default tabs (0 = Analysis Log, 1 = Analysis Results, 2 = Code Quality)
+                    app.active_analysis_tab == index
+                } else if index == tab_names.len() - 1 && app.show_pr_creation_tab {
+                    // PR Creation tab (last tab)
+                    app.active_analysis_tab == index
+                } else {
+                    // Test tabs - we need to check if this test tab is the active one
+                    // The active_tab refers to the index in the global analysis_tabs array
+                    // The test_tab_indices maps UI indices to global indices
+                    let test_tab_ui_index = index - 3;
+                    if let Some(active_tab_index) = app.active_tab {
+                        if let Some(&global_tab_index) = test_tab_indices.get(test_tab_ui_index) {
+                            active_tab_index == global_tab_index
+                        } else {
+                            false
+                        }
+                    } else {
+                        // If no active_tab is set, check if this should be active based on active_analysis_tab
+                        app.active_analysis_tab == index
+                    }
+                };
+
+                if ui.selectable_label(is_active, tab_name).clicked() {
+                    if index < 3 {
+                        // Default tabs
+                        app.active_analysis_tab = index;
+                        // Clear active_tab when selecting default tabs
+                        app.active_tab = None;
+                    } else if index == tab_names.len() - 1 && app.show_pr_creation_tab {
+                        // PR Creation tab
+                        app.active_analysis_tab = index;
+                        app.active_tab = None;
+                    } else {
+                        // Test tabs
+                        let test_tab_ui_index = index - 3;
+                        if let Some(&global_tab_index) = test_tab_indices.get(test_tab_ui_index) {
+                            app.active_tab = Some(global_tab_index);
+                            // Also set active_analysis_tab to the UI index for consistency
+                            app.active_analysis_tab = index;
+                        }
+                    }
+                }
+            }
+        });
+        ui.separator();
+
+        // Tab content
+        if active_analysis_tab == 0 {
+            // Analysis Log tab
+            Self::show_analysis_log_content(ui, app, repo_url);
+        } else if active_analysis_tab == 1 {
+            // Analysis Results tab
+            Self::show_analysis_results_content(ui, app, repo_url);
+        } else if active_analysis_tab == 2 {
+            // Code Quality tab
+            Self::show_code_quality_content(ui, app);
+        } else if active_analysis_tab == tab_names.len() - 1 && app.show_pr_creation_tab {
+            // PR Creation tab
+            Self::show_pr_creation_content(ui, app, repo_url, &test_tab_indices);
+        } else {
+            // Test tab content
+            // For test tabs, active_analysis_tab should be 3 + test_tab_index
+            // But we need to map this back to the actual tab index
+            let ui_test_tab_index = active_analysis_tab - 3;
+
+            if let Some(&actual_tab_index) = test_tab_indices.get(ui_test_tab_index) {
+                if let Some(tab) = app.analysis_tabs.get(actual_tab_index) {
+                    egui::containers::ScrollArea::vertical()
+                        .max_height(300.0)
+                        .auto_shrink([false; 2])
+                        .show(ui, |ui| {
+                            match tab.tab_type {
+                                crate::gui::app::TabType::Analysis => {
+                                    // Show analysis content as list
+                                    for line in &tab.content {
+                                        ui.label(line);
+                                    }
+                                }
+                                crate::gui::app::TabType::TestCode => {
+                                    // Get the local repo path before the closure to avoid borrowing conflicts
+                                    let local_repo_path = app.get_current_repo_local_path();
+
+                                    // Clone the necessary data to avoid borrowing issues
+                                    let (tab_name, file_path, test_result, code, repo_url) = {
+                                        if let Some(tab) = app.analysis_tabs.get(actual_tab_index) {
+                                            (
+                                                tab.name.clone(),
+                                                tab.file_path.clone(),
+                                                tab.test_result.clone(),
+                                                tab.content.first().cloned(),
+                                                tab.repo_url.clone(),
+                                            )
+                                        } else {
+                                            (String::new(), None, None, None, String::new())
+                                        }
+                                    };
+
+                                    // Show file path information at the top of the tab
+                                    if let Some(ref file_path) = file_path {
+                                        ui.horizontal(|ui| {
+                                            ui.label(egui::RichText::new("File: ").strong());
+                                            ui.label(file_path);
+                                            if ui.button("Open File").clicked() {
+                                                // Try to open the file with the default application
+                                                #[cfg(not(target_arch = "wasm32"))]
+                                                {
+                                                    if let Err(e) = open::that(file_path) {
+                                                        eprintln!("Failed to open file: {}", e);
+                                                    }
+                                                }
+                                            }
+
+                                            // Add a button to run the test
+                                            // Extract the function name from the tab name (format: "Test: function_name")
+                                            if let Some(function_name) = tab_name.strip_prefix("Test: ") {
+                                                if ui.button("Run Test").clicked() {
+                                                    // Set status message to indicate test is running
+                                                    // We need to update the app status message outside the closure
+                                                    // Let's do it through a message
+                                                    let ui_message_sender = app.ui_message_sender.clone();
+
+                                                    // Run the test in a background task
+                                                    let func_name = function_name.to_string();
+                                                    // Use the local repository path instead of the URL
+                                                    let repo_path = local_repo_path.clone().unwrap_or_else(|| repo_url.clone());
+
+                                                    // Spawn async task for test execution
+                                                    let runtime_handle = app.runtime_handle.clone();
+                                                    runtime_handle.spawn(async move {
+                                                        // Send a status update message
+                                                        if let Some(sender) = ui_message_sender.as_ref() {
+                                                            let _ = sender.send(crate::gui::app::UIMessage::TestStatus(
+                                                                format!("Running test: {}", func_name),
+                                                            ));
+                                                        }
+
+                                                        match crate::verification::verifier::run_specific_test(&repo_path, &func_name) {
+                                                            Ok(result) => {
+                                                                println!("Test completed: {}", result);
+                                                                // Send the result to the UI
+                                                                if let Some(sender) = ui_message_sender {
+                                                                    let _ = sender.send(crate::gui::app::UIMessage::TestResult(
+                                                                        func_name.clone(),
+                                                                        result,
+                                                                        repo_path,
+                                                                    ));
+                                                                }
+                                                            }
+                                                            Err(e) => {
+                                                                eprintln!("Test failed: {}", e);
+                                                                // Send the error to the UI
+                                                                if let Some(sender) = ui_message_sender {
+                                                                    let error_result = format!("Γ¥î Test '{}' failed with error: {}", func_name, e);
+                                                                    let _ = sender.send(crate::gui::app::UIMessage::TestResult(
+                                                                        func_name,
+                                                                        error_result,
+                                                                        repo_path,
+                                                                    ));
+                                                                }
+                                                            }
+                                                        }
+                                                    });
+                                                }
+                                            }
+                                        });
+                                        ui.separator();
+                                    } else {
+                                        // Even if no file path, still show the Run Test button
+                                        if let Some(function_name) = tab_name.strip_prefix("Test: ") {
+                                            if ui.button("Run Test").clicked() {
+                                                // Set status message to indicate test is running
+                                                // We need to update the app status message outside the closure
+                                                // Let's do it through a message
+                                                let ui_message_sender = app.ui_message_sender.clone();
+
+                                                // Run the test in a background task
+                                                let func_name = function_name.to_string();
+                                                // Use the local repository path instead of the URL
+                                                let repo_path = local_repo_path.clone().unwrap_or_else(|| repo_url.clone());
+
+                                                // Spawn async task for test execution
+                                                let runtime_handle = app.runtime_handle.clone();
+                                                runtime_handle.spawn(async move {
+                                                    // Send a status update message
+                                                    if let Some(sender) = ui_message_sender.as_ref() {
+                                                        let _ = sender.send(crate::gui::app::UIMessage::TestStatus(
+                                                            format!("Running test: {}", func_name),
+                                                        ));
+                                                    }
+
+                                                    match crate::verification::verifier::run_specific_test(&repo_path, &func_name) {
+                                                        Ok(result) => {
+                                                            println!("Test completed: {}", result);
+                                                            // Send the result to the UI
+                                                            if let Some(sender) = ui_message_sender {
+                                                                let _ = sender.send(crate::gui::app::UIMessage::TestResult(
+                                                                    func_name.clone(),
+                                                                    result,
+                                                                    repo_path,
+                                                                ));
+                                                            }
+                                                        }
+                                                        Err(e) => {
+                                                            eprintln!("Test failed: {}", e);
+                                                            // Send the error to the UI
+                                                            if let Some(sender) = ui_message_sender {
+                                                                let error_result = format!("Γ¥î Test '{}' failed with error: {}", func_name, e);
+                                                                let _ = sender.send(crate::gui::app::UIMessage::TestResult(
+                                                                    func_name,
+                                                                    error_result,
+                                                                    repo_path,
+                                                                ));
+                                                            }
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                        }
+                                        ui.separator();
+                                    }
+
+                                    // Show test result if available
+                                    if let Some(ref test_result) = test_result {
+                                        ui.collapsing("Test Result", |ui| {
+                                            ui.text_edit_multiline(&mut test_result.clone());
+                                        });
+                                        ui.add_space(10.0);
+                                    }
+
+                                    // Show the generated test code
+                                    if let Some(ref code) = code {
+                                        ui.label(egui::RichText::new("Generated Test Code:").strong());
+                                        egui::containers::ScrollArea::vertical()
+                                            .max_height(400.0)
+                                            .auto_shrink([false; 2])
+                                            .show(ui, |ui| {
+                                                ui.text_edit_multiline(&mut code.clone());
+                                            });
+                                    } else {
+                                        ui.label("No test code available.");
+                                    }
+                                }
+                            }
+                        });
+                } else {
+                    ui.label("Tab content not available");
+                }
+            } else {
+                ui.label("Test tab not found");
+            }
+        }
+    }
+
+    fn show_pr_creation_content(ui: &mut egui::Ui, app: &mut AutoPRApp, repo_url: &str, test_tab_indices: &[usize]) {
+        ui.vertical(|ui| {
+            ui.heading("Create Pull Request with Selected Tests");
+            ui.separator();
+            
+            if test_tab_indices.is_empty() {
+                ui.label("No test tabs available for PR creation.");
+                return;
+            }
+            
+            ui.label("Select tests to include in the pull request:");
+            ui.add_space(10.0);
+            
+            // Show list of test tabs with checkboxes
+            egui::containers::ScrollArea::vertical()
+                .max_height(300.0)
+                .auto_shrink([false; 2])
+                .show(ui, |ui| {
+                    for (ui_index, &tab_index) in test_tab_indices.iter().enumerate() {
+                        if let Some(tab) = app.analysis_tabs.get(tab_index) {
+                            if tab.tab_type == crate::gui::app::TabType::TestCode {
+                                ui.horizontal(|ui| {
+                                    let mut is_selected = app.selected_tests_for_pr.contains(&tab_index);
+                                    if ui.checkbox(&mut is_selected, &tab.name).clicked() {
+                                        if is_selected {
+                                            app.selected_tests_for_pr.insert(tab_index);
+                                        } else {
+                                            app.selected_tests_for_pr.remove(&tab_index);
+                                        }
+                                    }
+                                    
+                                    // Show a preview of the test code
+                                    if let Some(ref code) = tab.content.first() {
+                                        if ui.button("≡ƒæü").on_hover_text("Preview test code").clicked() {
+                                            // In a real implementation, we might show a popup with the code
+                                            // For now, we'll just show it in the status message
+                                            app.status_message = format!("Preview of {}: {}...", tab.name, 
+                                                if code.len() > 100 { &code[..100] } else { code });
+                                            app.temporary_status_timestamp = Some(std::time::Instant::now());
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    }
+                });
+            
+            ui.add_space(10.0);
+            ui.separator();
+            
+            // Show selected tests count
+            ui.label(format!("Selected tests: {}", app.selected_tests_for_pr.len()));
+            
+            // Create PR button
+            if !app.selected_tests_for_pr.is_empty() {
+                if ui.button("Create Pull Request").clicked() {
+                    // Extract owner and repo from the repo URL
+                    if let Some((owner, repo_name)) = AutoPRApp::extract_owner_repo_from_url(repo_url) {
+                        // Collect selected test codes
+                        let mut all_test_code = String::new();
+                        let mut function_names = Vec::new();
+                        
+                        for &tab_index in &app.selected_tests_for_pr {
+                            if let Some(tab) = app.analysis_tabs.get(tab_index) {
+                                if let Some(ref code) = tab.content.first() {
+                                    all_test_code.push_str(&format!("// Tests for {}\n{}\n\n", tab.name, code));
+                                }
+                                if let Some(function_name) = tab.name.strip_prefix("Test: ") {
+                                    function_names.push(function_name.to_string());
+                                }
+                            }
+                        }
+                        
+                        // Send a message to create a PR with the selected tests
+                        if let Some(sender) = &app.ui_message_sender {
+                            let function_list = function_names.join(", ");
+                            let _ = sender.send(crate::gui::app::UIMessage::CreatePR(
+                                owner,
+                                repo_name,
+                                format!("Add tests for {}", function_list),
+                                format!("This PR adds unit tests for the following functions: {}.\n\n## Generated Tests\n```rust\n{}\n```", 
+                                    function_list, all_test_code),

@@ -3,4 +3,7 @@
 
 pub mod github_discovery;
 
-pub use github_discovery::discover_repos_with_missing_tests;
+pub use github_discovery::{
+    discover_repos_with_missing_tests, discover_repos_with_stats, DiscoveryResult, GitHubRepo,
+    GitHubSearchResult,
+};

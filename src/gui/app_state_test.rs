@@ -67,12 +67,17 @@ mod tests {
             open_issues_count: 5,
             created_at: "2020-01-01T00:00:00Z".to_string(),
             updated_at: "2020-01-01T00:00:00Z".to_string(),
+            fork: false,
         });
         app.analysis_results.push("test result".to_string());
         app.commit_info = Some(crate::repository::repo::CommitInfo {
             base_commit: "abc123".to_string(),
             head_commit: "def456".to_string(),
             commit_hash: "def456".to_string(),
+            commit_message: "Test commit".to_string(),
+            author_name: "Test Author".to_string(),
+            author_email: "test@example.com".to_string(),
+            commit_time: "1234567890".to_string(),
         });
         app.selected_repo = Some(0);
         app.current_analysis_repo = Some("https://github.com/test/repo".to_string());

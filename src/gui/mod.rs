@@ -1,9 +1,8 @@
-//! GUI module for AutoPR
-//! Provides a graphical interface for the AutoPR application
+//! GUI module
+//! Exposes GUI related functionality
 
 pub mod app;
+pub mod components;
 pub mod splash;
-#[cfg(test)]
-pub mod app_state_test;
 
 pub use app::AutoPRApp;

@@ -1,24 +1,13 @@
-# AutoPR Configuration File
-
-# GitHub personal access token
-github_token = "your_actual_github_token_here"
-
-# Repository URL to analyze (can be overridden by command line)
-# Leave empty for automatic discovery of public repositories
+github_token = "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"
 repository_url = ""
-
-# Schedule in cron format (default: daily at 2 AM)
 schedule = "0 2 * * *"
-
-# Rate limiting
 max_prs_per_day = 2
 max_prs_per_week = 10
-
-# Verification settings
 run_tests = true
 check_formatting = true
 run_clippy = true
-
-# Generation settings
 generate_missing_tests = true
 generate_missing_docs = true
+
+[clone_config]
+clone_directory = 'C:\Users\SHARVA~1\AppData\Local\Temp\autoPR_repos'
