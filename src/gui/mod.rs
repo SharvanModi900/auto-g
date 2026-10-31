@@ -1,8 +1,6 @@
-//! GUI module
-//! Exposes GUI related functionality
+//! GUI module for ForgeSight
 
 pub mod app;
 pub mod components;
-pub mod splash;
 
-pub use app::AutoPRApp;
+pub use app::ForgeSightApp;

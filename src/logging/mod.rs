@@ -1,4 +1,4 @@
-//! Logging module for AutoPR
+//! Logging module for ForgeSight
 //! Provides structured logging, audit trails, and safety checks
 
 pub mod logger;
